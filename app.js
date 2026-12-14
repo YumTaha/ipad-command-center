@@ -134,9 +134,17 @@
     }
     function eventClick(event) { return function () { showEventDetails(event); }; }
     function allDayClick(day, items) { return function () { var list, button, i; showEventDetails(items[0].event); txt('eventDetailsTitle', day + ' · All-day events'); txt('eventDetailsTime', items.length + ' events. Select one for full details.'); list = weekNode('div', 'event-details-list'); list.id = 'eventDetailsList'; for (i = 0; i < items.length; i += 1) { button = weekNode('button', 'event-list-item', items[i].event.title + ' · ' + eventRange(items[i].event)); button.type = 'button'; button.onclick = eventClick(items[i].event); list.appendChild(button); } el('eventDetailsTime').parentNode.appendChild(list); }; }
+    // Wrap the title inside the block's real height: up to 3 lines, then an ellipsis.
+    // When the time no longer fits under the title, it joins the title instead.
+    function fitTitle(block, title, time, start) {
+        var style = window.getComputedStyle(block), lineHeight = parseFloat(window.getComputedStyle(title).lineHeight) || 17, room = block.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom), timeHeight = time.offsetHeight, lines;
+        if (room >= 2 * lineHeight + timeHeight) { lines = Math.min(3, Math.floor((room - timeHeight) / lineHeight)); }
+        else { lines = Math.max(1, Math.min(3, Math.floor(room / lineHeight))); time.style.display = 'none'; title.textContent += ' · ' + start; block.className += ' no-time'; }
+        title.style.webkitLineClamp = lines; title.style.maxHeight = lines * lineHeight + 'px';
+    }
     function updateWeekClock(p) { var line = el('weekNowLine'), minute = p.hour * 60 + p.minute; if (line) { line.style.display = minute >= gridStart && minute < gridEnd ? '' : 'none'; line.style.top = ((minute - gridStart) / (gridEnd - gridStart) * 100) + '%'; line.setAttribute('aria-label', 'Current time ' + timeLabel(new Date())); } }
     function renderAgenda() {
-        var now = Date.now(), model, headers, gutter, days, allDays, grid, hours, columns, column, heading, label, cell, chip, row, block, title, time, line, note, rows, i, j, h, height, month, lastDate, compact, fullLabel, range, span;
+        var now = Date.now(), model, headers, gutter, days, allDays, grid, hours, columns, column, heading, label, cell, chip, row, block, title, time, line, note, rows, i, j, h, height, month, lastDate, fullLabel, range, span;
         if (config.mode === 'embed') { return; }
         if (config.mode === 'demo') { agendaEvents = sampleEvents(); }
         model = RoomWeek.build(config.mode === 'ics' && (!config.importedUntil || now >= config.importedUntil) ? [] : agendaEvents, now, easternParts, timestamp, config.viewDays); lastWeekDay = dateKey(easternParts(new Date(now))); range = RoomWeek.hours(model.days); gridStart = range.start; gridEnd = range.end; span = gridEnd - gridStart;
@@ -166,8 +174,8 @@
             for (h = gridStart / 60; h <= gridEnd / 60; h += 1) { line = weekNode('div', 'hour-rule'); line.style.top = ((h * 60 - gridStart) / span * 100) + '%'; column.appendChild(line); }
             rows = RoomWeek.lanes(row.timed, (config.viewDays < 7 ? 34 : 18) / height * span, gridStart, gridEnd);
             for (j = 0; j < rows.length; j += 1) {
-                compact = (rows[j].bottom - rows[j].top) / span * height < (config.viewDays < 7 ? 50 : 36); fullLabel = rows[j].item.event.title + ' · ' + eventRange(rows[j].item.event);
-                block = weekNode('button', 'week-event ' + rows[j].item.color + (compact ? ' compact' : (rows[j].bottom - rows[j].top) / span * height < 66 ? ' one-line' : '')); block.type = 'button'; block.title = fullLabel; block.setAttribute('aria-label', fullLabel); block.onclick = eventClick(rows[j].item.event); block.style.top = ((rows[j].top - gridStart) / span * 100) + '%'; block.style.height = ((rows[j].bottom - rows[j].top) / span * 100) + '%'; block.style.left = (rows[j].lane / rows[j].laneCount * 100) + '%'; block.style.width = (100 / rows[j].laneCount) + '%'; title = weekNode('span', 'week-event-title', rows[j].item.event.title + (compact && config.viewDays < 7 ? ' · ' + timeLabel(new Date(rows[j].item.startMs)).replace(':00', '') : '')); block.appendChild(title); time = weekNode('span', 'week-event-time', (rows[j].item.continuationBefore ? '‹ ' : '') + timeLabel(new Date(rows[j].item.startMs)) + (rows[j].item.continuationAfter ? ' ›' : '')); block.appendChild(time); column.appendChild(block);
+                fullLabel = rows[j].item.event.title + ' · ' + eventRange(rows[j].item.event);
+                block = weekNode('button', 'week-event ' + rows[j].item.color); block.type = 'button'; block.title = fullLabel; block.setAttribute('aria-label', fullLabel); block.onclick = eventClick(rows[j].item.event); block.style.top = ((rows[j].top - gridStart) / span * 100) + '%'; block.style.height = ((rows[j].bottom - rows[j].top) / span * 100) + '%'; block.style.left = (rows[j].lane / rows[j].laneCount * 100) + '%'; block.style.width = (100 / rows[j].laneCount) + '%'; title = weekNode('span', 'week-event-title', rows[j].item.event.title); block.appendChild(title); time = weekNode('span', 'week-event-time', (rows[j].item.continuationBefore ? '‹ ' : '') + timeLabel(new Date(rows[j].item.startMs)) + (rows[j].item.continuationAfter ? ' ›' : '')); block.appendChild(time); column.appendChild(block); fitTitle(block, title, time, timeLabel(new Date(rows[j].item.startMs)).replace(':00', ''));
             }
             if (row.today) { line = weekNode('div', 'now-line'); line.id = 'weekNowLine'; line.appendChild(weekNode('span', 'now-dot')); column.appendChild(line); }
         }

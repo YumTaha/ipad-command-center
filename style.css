@@ -31,10 +31,10 @@ button:focus,input:focus,select:focus,a:focus{outline:2px solid #ffb547;outline-
 .day-inner{position:absolute;top:0;bottom:0;left:10px;right:0;border-radius:12px;background:#121214;overflow:hidden}
 .day-column.today .day-inner{background:#17150f}
 .hour-rule{position:absolute;left:0;right:0;height:1px;background:#222226;pointer-events:none}
-.week-event{position:absolute;min-height:0;min-width:0;margin:0;padding:4px 9px;border:3px solid transparent;-webkit-background-clip:padding-box;background-clip:padding-box;border-radius:10px;font-family:inherit;font-size:16px;line-height:1.2;text-align:left;overflow:hidden;color:#0d0d0e;cursor:pointer;z-index:2}
-.week-event-title{display:block;font-weight:600;overflow:hidden;overflow-wrap:break-word}
-.week-event-time{display:block;font-size:13px;font-weight:500;line-height:1.3;opacity:.8}
-.week-event.one-line .week-event-title{white-space:nowrap;text-overflow:ellipsis}.week-event.compact{padding-top:1px;padding-bottom:1px;-webkit-justify-content:center;justify-content:center}.week-event.compact .week-event-title{white-space:nowrap;text-overflow:ellipsis}.week-event.compact .week-event-time{display:none}
+.week-event{position:absolute;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:flex-start;justify-content:flex-start;min-height:0;min-width:0;margin:0;padding:3px 8px;border:3px solid transparent;-webkit-background-clip:padding-box;background-clip:padding-box;border-radius:10px;font-family:inherit;font-size:14px;line-height:17px;text-align:left;overflow:hidden;color:#0d0d0e;cursor:pointer;z-index:2}
+.week-event-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-flex-shrink:0;flex-shrink:0;font-size:14px;line-height:17px;font-weight:600;overflow:hidden;overflow-wrap:break-word;word-wrap:break-word}
+.week-event-time{display:block;-webkit-flex-shrink:0;flex-shrink:0;margin-top:1px;font-size:12px;font-weight:500;line-height:15px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.week-event.no-time{padding-top:1px;padding-bottom:1px;-webkit-justify-content:center;justify-content:center}
 .c1{background-color:#ffb547;color:#0d0d0e}.c2{background-color:#6fa8ff;color:#0d0d0e}.c3{background-color:#b49cff;color:#0d0d0e}.c4{background-color:#5fd99a;color:#0d0d0e}.c5{background-color:#ff8fbd;color:#0d0d0e}
 .all-day-more{background:#26262b;color:#d8d8d2}
 .now-line{position:absolute;left:0;right:0;height:3px;margin-top:-1px;background:#ffb547;z-index:4;pointer-events:none}
@@ -46,11 +46,8 @@ button:focus,input:focus,select:focus,a:focus{outline:2px solid #ffb547;outline-
 /* Wider views: event titles wrap and keep a line for the time. */
 .view-3 .week-day-heading,.view-3 .all-day-cell,.view-3 .day-column{width:33.333333%}
 .view-1 .week-day-heading,.view-1 .all-day-cell,.view-1 .day-column{width:100%}
-.view-3 .week-event,.view-1 .week-event{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
-.view-3 .week-event-title,.view-1 .week-event-title{-webkit-flex:1;flex:1;min-height:0;white-space:normal}
-.view-3 .week-event-time,.view-1 .week-event-time{-webkit-flex-shrink:0;flex-shrink:0}
 .view-7 .week-day-heading{display:block;padding-top:2px}.view-7 .day-number{font-size:22px}.view-7 .day-name{font-size:11px;letter-spacing:1px;margin-left:5px}.view-7 .day-weather{display:block;margin:0;padding:0;font-size:11px}.view-7 .week-headers{height:56px;min-height:56px}
-.view-7 .week-event{font-size:12px;padding:2px 5px;border-width:2px}.view-7 .week-event-time{font-size:10px}.view-7 .day-column .day-inner{left:5px}.view-7 .week-day-heading,.view-7 .all-day-cell{padding-left:5px}
+.view-7 .week-event{padding:2px 5px;border-width:2px}.view-7 .week-event-title{font-size:12px;line-height:14px}.view-7 .week-event-time{font-size:10px;line-height:12px}.view-7 .day-column .day-inner{left:5px}.view-7 .week-day-heading,.view-7 .all-day-cell{padding-left:5px}
 
 /* Sidebar: time, weather, next event, forecast */
 .sidebar{width:270px;min-width:0;-webkit-flex-shrink:0;flex-shrink:0;border-left:1px solid #222226;padding-left:22px;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;position:relative}
@@ -121,7 +118,7 @@ footer .status{color:#75756f}footer .status.warn{color:#e0b066}
 .sidebar{width:100%;padding:16px 0 0;border-left:0;border-top:1px solid #222226;margin-top:14px}
 #clock{font-size:56px}.day-number{font-size:22px}.day-name{font-size:11px;letter-spacing:1px}.day-weather{font-size:11px}
 .week-gutter,.week-hours{width:34px;min-width:34px}.hour-label{font-size:10px}.calendar-note{margin-left:34px}
-.week-event{font-size:12px;padding:2px 5px}.week-event-time{font-size:10px}
+.week-event{padding:2px 5px}.week-event-title{font-size:12px;line-height:14px}.week-event-time{font-size:10px;line-height:12px}
 .overlay{padding:12px}.settings{padding:18px}
 footer{position:static;margin-top:12px;display:block}footer span{display:block}
 }
