@@ -2,7 +2,7 @@
     'use strict';
     function pad(n) { return n < 10 ? '0' + n : String(n); }
     function key(date) { return date.getUTCFullYear() + '-' + pad(date.getUTCMonth() + 1) + '-' + pad(date.getUTCDate()); }
-    function color(title) { var hash = 0, i; for (i = 0; i < title.length; i += 1) { hash = (hash * 31 + title.charCodeAt(i)) >>> 0; } return 'c' + (hash % 4 + 1); }
+    function color(title) { var hash = 0, i; for (i = 0; i < title.length; i += 1) { hash = (hash * 31 + title.charCodeAt(i)) >>> 0; } return 'c' + (hash % 5 + 1); }
     function build(events, now, parts, stamp, count) {
         var p = parts(new Date(now)), civil = new Date(Date.UTC(p.year, p.month - 1, p.day)), sunday = civil.getTime() - civil.getUTCDay() * 86400000, days = [], i, j, date, next, start, end, a, b, from, to, first, last, item;
         count = count === 1 || count === 3 ? count : 7;
@@ -32,8 +32,9 @@
         var start = 360, end = 1200, i, j;
         for (i = 0; i < days.length; i += 1) {
             for (j = 0; j < days[i].timed.length; j += 1) {
-                if (days[i].timed[j].startMinute < 360) { start = 0; }
-                if (days[i].timed[j].endMinute > 1200) { end = 1440; }
+                // Grow only to the hour that holds the earliest or latest event.
+                if (days[i].timed[j].startMinute < start) { start = Math.floor(days[i].timed[j].startMinute / 60) * 60; }
+                if (days[i].timed[j].endMinute > end) { end = Math.min(1440, Math.ceil(days[i].timed[j].endMinute / 60) * 60); }
             }
         }
         return { start: start, end: end };

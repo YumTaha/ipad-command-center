@@ -2,7 +2,7 @@
     'use strict';
     var WEATHER_URL = 'https://api.open-meteo.com/v1/forecast?latitude=39.1031&longitude=-84.5120&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FNew_York&timeformat=unixtime&forecast_days=5';
     var config = { mode: 'none', agendaUrl: '', agendaToken: '', embedUrl: '', dim: 'auto', viewDays: 3, imported: [], importedAt: 0, importedUntil: 0 };
-    var weatherCache = null, agendaEvents = [], agendaFetched = 0, weatherBusy = false, agendaBusy = false, lastWeatherAttempt = 0, lastAgendaAttempt = 0, storageOK = true, formatter = null, settingsOpen = false, retryTimer = null, agendaRetryTimer = null, pendingImported = null, pendingImportedAt = 0, importGeneration = 0, lastWeatherDisplayDay = '', lastWeekDay = '', gridStart = 360, gridEnd = 1200, detailsOpen = false, detailsReturn = null;
+    var weatherCache = null, agendaEvents = [], agendaFetched = 0, weatherBusy = false, agendaBusy = false, lastWeatherAttempt = 0, lastAgendaAttempt = 0, storageOK = true, formatter = null, settingsOpen = false, retryTimer = null, agendaRetryTimer = null, pendingImported = null, pendingImportedAt = 0, importGeneration = 0, lastWeatherDisplayDay = '', lastWeekDay = '', gridStart = 360, gridEnd = 1200, detailsOpen = false, detailsReturn = null, lastNextMinute = -1;
     function el(id) { return document.getElementById(id); }
     function txt(id, value) { el(id).textContent = value; }
     function read(key) { try { return JSON.parse(window.localStorage.getItem(key)); } catch (e) { storageFailure(); return null; } }
@@ -27,7 +27,7 @@
     function pad(n) { return n < 10 ? '0' + n : String(n); }
     function timeLabel(date) { var p = easternParts(date); return (p.hour % 12 || 12) + ':' + pad(p.minute) + (p.hour < 12 ? ' AM' : ' PM'); }
     function dateKey(p) { return p.year + '-' + pad(p.month) + '-' + pad(p.day); }
-    function tick() { var p = easternParts(new Date()), day = new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay(), dim = config.dim === 'on' || (config.dim === 'auto' && (p.hour >= 22 || p.hour < 7)); txt('date', DAYS[day] + ', ' + MONTHS[p.month - 1] + ' ' + p.day); el('clock').firstChild.nodeValue = (p.hour % 12 || 12) + ':' + pad(p.minute); txt('period', p.hour < 12 ? 'AM' : 'PM'); document.body.className = dim ? 'dimmed' : ''; txt('dimButton', 'Night dim: ' + (config.dim === 'auto' ? 'Auto' : config.dim === 'on' ? 'On' : 'Off')); txt('connectionStatus', navigator.onLine === false ? 'Offline · showing available data' : 'Display ready · Eastern time'); if (lastWeekDay !== dateKey(p)) { renderAgenda(); } updateWeekClock(p); if (weatherCache) { if (lastWeatherDisplayDay !== dateKey(p)) { renderWeather(); } weatherAge(); } }
+    function tick() { var p = easternParts(new Date()), day = new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay(), dim = config.dim === 'on' || (config.dim === 'auto' && (p.hour >= 22 || p.hour < 7)); txt('date', DAYS[day] + ', ' + MONTHS[p.month - 1] + ' ' + p.day); el('clock').firstChild.nodeValue = (p.hour % 12 || 12) + ':' + pad(p.minute); txt('period', p.hour < 12 ? 'AM' : 'PM'); document.body.className = dim ? 'dimmed' : ''; txt('dimButton', 'Night dim: ' + (config.dim === 'auto' ? 'Auto' : config.dim === 'on' ? 'On' : 'Off')); txt('connectionStatus', navigator.onLine === false ? 'Offline · showing available data' : 'Display ready · Eastern time'); if (lastWeekDay !== dateKey(p)) { renderAgenda(); } updateWeekClock(p); if (lastNextMinute !== p.minute) { lastNextMinute = p.minute; renderNext(); } if (weatherCache) { if (lastWeatherDisplayDay !== dateKey(p)) { renderWeather(); } weatherAge(); } }
     function request(url, token, callback) { var xhr = new XMLHttpRequest(), done = false, timer; function finish(error, data) { if (done) { return; } done = true; window.clearTimeout(timer); callback(error, data); } xhr.open('GET', url, true); if (token) { xhr.setRequestHeader('Authorization', 'Bearer ' + token); } xhr.onreadystatechange = function () { if (xhr.readyState === 4) { if (xhr.status >= 200 && xhr.status < 300) { try { finish(null, JSON.parse(xhr.responseText)); } catch (e) { finish('Invalid JSON response'); } } else { finish('Connection failed (' + xhr.status + ')'); } } }; xhr.onerror = function () { finish('Network or CORS error'); }; timer = window.setTimeout(function () { finish('Request timed out'); xhr.abort(); }, 15000); try { xhr.send(); } catch (e) { finish('Request failed'); } }
     function weatherName(code) {
         if (code === 0) { return ['Clear sky', 'sun']; }
@@ -61,23 +61,60 @@
     function renderWeather() {
         var today = dateKey(easternParts(new Date())), data = weatherCache.data, c = data.current, d = data.daily, i, p, name, node, child, low, detail, sunText = '';
         lastWeatherDisplayDay = today; if (!c || !d) { return; }
-        name = weatherName(c.weather_code); el('temperature').firstChild.nodeValue = Math.round(c.temperature_2m); el('weatherIcon').innerHTML = weatherSVG(c.weather_code); txt('condition', name[0]);
-        el('weatherDetails').textContent = ''; detail = document.createElement('div'); detail.textContent = 'Feels ' + Math.round(c.apparent_temperature) + '° · Humidity ' + Math.round(c.relative_humidity_2m) + '%'; el('weatherDetails').appendChild(detail); detail = document.createElement('div'); detail.textContent = 'Wind ' + Math.round(c.wind_speed_10m) + ' mph'; el('weatherDetails').appendChild(detail);
-        el('forecast').textContent = '';
+        name = weatherName(c.weather_code); el('temperature').firstChild.nodeValue = Math.round(c.temperature_2m); el('weatherIcon').innerHTML = weatherSVG(c.weather_code); txt('condition', name[0] + ' · feels ' + Math.round(c.apparent_temperature) + '°');
+        el('forecast').textContent = ''; detail = '';
         for (i = 0; i < d.time.length && i < 5; i += 1) {
             p = forecastParts(d.time[i], data.utc_offset_seconds); name = weatherName(d.weather_code[i]);
-            if (dateKey(p) === today && d.sunrise instanceof Array && d.sunset instanceof Array && number(d.sunrise[i]) && number(d.sunset[i])) { sunText = 'Sunrise ' + timeLabel(new Date(d.sunrise[i] * 1000)) + ' · Sunset ' + timeLabel(new Date(d.sunset[i] * 1000)); }
-            node = document.createElement('div'); node.className = 'forecast-day'; child = document.createElement('div'); child.className = 'forecast-label'; child.textContent = dateKey(p) === today ? 'Today' : DAYS[new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay()].substr(0, 3) + ' ' + p.day; node.appendChild(child);
+            if (dateKey(p) === today) {
+                detail = 'High ' + Math.round(d.temperature_2m_max[i]) + '°';
+                if (d.sunset instanceof Array && number(d.sunset[i])) { sunText = ' · sunset ' + timeLabel(new Date(d.sunset[i] * 1000)); }
+                continue;
+            }
+            if (el('forecast').childNodes.length >= 4) { continue; }
+            node = document.createElement('div'); node.className = 'forecast-day'; child = document.createElement('div'); child.className = 'forecast-label'; child.textContent = DAYS[new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay()].substr(0, 3); node.appendChild(child);
             child = document.createElement('div'); child.className = 'forecast-icon'; child.innerHTML = weatherSVG(d.weather_code[i]); child.title = name[0]; node.appendChild(child);
+            child = document.createElement('div'); child.className = 'rain' + (d.precipitation_probability_max[i] >= 40 ? ' wet' : ''); child.textContent = d.precipitation_probability_max[i] + '%'; node.appendChild(child);
             child = document.createElement('div'); child.className = 'forecast-temp'; child.textContent = Math.round(d.temperature_2m_max[i]) + '° '; low = document.createElement('span'); low.className = 'forecast-low'; low.textContent = Math.round(d.temperature_2m_min[i]) + '°'; child.appendChild(low); node.appendChild(child);
-            child = document.createElement('div'); child.className = 'rain'; child.textContent = d.precipitation_probability_max[i] == null ? '—' : d.precipitation_probability_max[i] + '%'; node.appendChild(child); el('forecast').appendChild(node);
+            el('forecast').appendChild(node);
         }
-        if (el('weatherSun')) { txt('weatherSun', sunText); } weatherAge();
+        txt('weatherDetails', detail + sunText); fillDayWeather(); weatherAge();
     }
     function refreshWeather(force) { if (weatherBusy || (!force && Date.now() - lastWeatherAttempt < 60000)) { return; } lastWeatherAttempt = Date.now(); weatherBusy = true; request(WEATHER_URL, '', function (error, data) { weatherBusy = false; if (error || !validWeather(data)) { txt('weatherStatus', weatherCache ? 'Update failed · last known' : 'Weather unavailable'); el('weatherStatus').className = 'status warn'; if (!weatherCache) { txt('condition', 'Waiting for a weather connection'); } window.clearTimeout(retryTimer); retryTimer = window.setTimeout(function () { refreshWeather(true); }, 60000); return; } window.clearTimeout(retryTimer); weatherCache = { fetched: Date.now(), data: data }; write('room.weather.v1', weatherCache); txt('weatherStatus', 'Cincinnati, OH'); el('weatherStatus').className = 'status'; renderWeather(); }); }
     function validUrl(value, embed) { var a = document.createElement('a'); a.href = value; return /^https:\/\//i.test(value) && a.protocol === 'https:' && !a.username && !a.password && (!embed || (a.hostname === 'calendar.google.com' && a.pathname === '/calendar/embed')); }
     function timestamp(value) { var match, candidate, p; if (typeof value !== 'string') { return NaN; } if (/^\d{4}-\d{2}-\d{2}$/.test(value)) { match = value.split('-'); candidate = new Date(Date.UTC(+match[0], +match[1] - 1, +match[2], 5)); p = easternParts(candidate); return candidate.getTime() - (p.hour === 1 ? 3600000 : 0); } return /(?:Z|[+-]\d\d:\d\d)$/.test(value) ? Date.parse(value) : NaN; }
     function validEvents(events) { var out = [], i, item, start, end; if (!(events instanceof Array)) { throw new Error('Expected an events array'); } for (i = 0; i < events.length; i += 1) { item = events[i]; start = item && timestamp(item.start); end = item && timestamp(item.end); if (!item || typeof item.title !== 'string' || !isFinite(start) || !isFinite(end) || end <= start || (item.allDay !== true && (/^\d{4}-\d{2}-\d{2}$/.test(item.start) || /^\d{4}-\d{2}-\d{2}$/.test(item.end)))) { throw new Error('Events need title, start and end with explicit ISO offsets or Z'); } out.push({ title: item.title, start: item.start, end: item.end, allDay: item.allDay === true }); } return out; }
+    function fillDayWeather() {
+        var nodes = document.querySelectorAll ? document.querySelectorAll('.day-weather') : [], data = weatherCache && weatherCache.data, d = data && data.daily, i, j, key, type, rain, hi;
+        for (i = 0; i < nodes.length; i += 1) {
+            key = nodes[i].getAttribute('data-day'); nodes[i].textContent = ''; nodes[i].className = 'day-weather';
+            if (!d) { continue; }
+            for (j = 0; j < d.time.length; j += 1) {
+                if (dateKey(forecastParts(d.time[j], data.utc_offset_seconds)) !== key) { continue; }
+                type = weatherName(d.weather_code[j])[1]; rain = d.precipitation_probability_max[j]; hi = Math.round(d.temperature_2m_max[j]) + '°';
+                if (rain >= 40 && (type === 'rain' || type === 'snow' || type === 'storm')) { nodes[i].textContent = (type === 'snow' ? 'Snow ' : type === 'storm' ? 'Storms ' : 'Rain ') + hi; nodes[i].className = 'day-weather wet'; }
+                else { nodes[i].textContent = hi + ' / ' + Math.round(d.temperature_2m_min[j]) + '°'; }
+                nodes[i].title = weatherName(d.weather_code[j])[0] + ' · rain ' + rain + '%';
+            }
+        }
+    }
+    function duration(minutes) { var h = Math.floor(minutes / 60), m = minutes % 60; return h ? h + ' h' + (m ? ' ' + m + ' min' : '') : Math.max(1, m) + ' min'; }
+    function renderNext() {
+        var now = Date.now(), best = null, bestStart = 0, i, a, b, card = el('nextCard'), today = dateKey(easternParts(new Date(now))), day, label, minutes;
+        if (config.mode !== 'embed' && !(config.mode === 'ics' && (!config.importedUntil || now >= config.importedUntil))) {
+            for (i = 0; i < agendaEvents.length; i += 1) {
+                if (agendaEvents[i].allDay) { continue; }
+                a = timestamp(agendaEvents[i].start); b = timestamp(agendaEvents[i].end);
+                if (!isFinite(a) || !isFinite(b) || b <= now || a > now + 7 * 86400000) { continue; }
+                if (!best || a < bestStart) { best = agendaEvents[i]; bestStart = a; }
+            }
+        }
+        if (!best) { card.style.display = 'none'; return; }
+        a = bestStart; b = timestamp(best.end); day = dateKey(easternParts(new Date(a)));
+        if (a <= now) { label = 'Now · ' + duration(Math.ceil((b - now) / 60000)) + ' left'; }
+        else if (a - now < 12 * 3600000 || day === today) { minutes = Math.ceil((a - now) / 60000); label = 'Next · in ' + duration(minutes); }
+        else { label = 'Next · ' + DAYS[new Date(Date.UTC(+day.substr(0, 4), +day.substr(5, 2) - 1, +day.substr(8, 2))).getUTCDay()]; }
+        txt('nextLabel', label); txt('nextTitle', best.title); txt('nextTime', timeLabel(new Date(a)) + ' – ' + timeLabel(new Date(b))); card.style.display = '';
+    }
     function weekNode(tag, className, text) { var node = document.createElement(tag); node.className = className; if (text != null) { node.textContent = text; } return node; }
     function dateLabel(ms) { var p = easternParts(new Date(ms)), day = new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay(); return DAYS[day] + ', ' + MONTHS[p.month - 1] + ' ' + p.day; }
     function easternOffset(ms) { var p = easternParts(new Date(ms)); return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(ms / 60000) * 60000) / 60000); }
@@ -116,26 +153,27 @@
         else { note.textContent = 'No calendar connected. Open Settings to connect or import a calendar.'; }
         el('agenda').appendChild(note);
         for (i = 0; i < model.days.length; i += 1) {
-            row = model.days[i]; heading = weekNode('div', 'week-day-heading' + (row.today ? ' today' : '')); heading.appendChild(weekNode('div', 'day-name', DAYS[row.date.getUTCDay()].substr(0, 3))); heading.appendChild(weekNode('div', 'day-number', row.date.getUTCDate())); days.appendChild(heading);
+            row = model.days[i]; heading = weekNode('div', 'week-day-heading' + (row.today ? ' today' : '')); heading.appendChild(weekNode('span', 'day-number', row.date.getUTCDate())); heading.appendChild(weekNode('span', 'day-name', DAYS[row.date.getUTCDay()].substr(0, 3))); cell = weekNode('span', 'day-weather'); cell.setAttribute('data-day', row.key); heading.appendChild(cell); days.appendChild(heading);
             cell = weekNode('div', 'all-day-cell' + (row.today ? ' today' : '')); allDays.lastChild.appendChild(cell);
             for (j = 0; j < row.allDay.length && j < 2; j += 1) { chip = weekNode('button', 'all-day-event ' + row.allDay[j].color, (row.allDay[j].continuationBefore ? '‹ ' : '') + row.allDay[j].event.title + (row.allDay[j].continuationAfter ? ' ›' : '')); chip.type = 'button'; chip.title = row.allDay[j].event.title + ' · ' + eventRange(row.allDay[j].event); chip.setAttribute('aria-label', chip.title); chip.onclick = eventClick(row.allDay[j].event); cell.appendChild(chip); }
             if (row.allDay.length > 2) { chip = weekNode('button', 'all-day-event all-day-more', '+' + (row.allDay.length - 2) + ' more'); chip.type = 'button'; chip.setAttribute('aria-label', 'Show all ' + row.allDay.length + ' all-day events for ' + DAYS[row.date.getUTCDay()]); chip.onclick = allDayClick(dateLabel(row.start), row.allDay); cell.appendChild(chip); }
         }
+        if (!allDays.lastChild.getElementsByTagName('button').length) { allDays.style.display = 'none'; }
         height = grid.clientHeight || 480;
         for (i = 0; i < model.days.length; i += 1) {
             row = model.days[i];
-            column = weekNode('div', 'day-column' + (row.today ? ' today' : '')); column.setAttribute('aria-label', DAYS[row.date.getUTCDay()] + ' ' + row.key); columns.appendChild(column);
+            column = weekNode('div', 'day-column' + (row.today ? ' today' : '')); column.setAttribute('aria-label', DAYS[row.date.getUTCDay()] + ' ' + row.key); columns.appendChild(column); column = column.appendChild(weekNode('div', 'day-inner'));
             for (h = gridStart / 60; h <= gridEnd / 60; h += 1) { line = weekNode('div', 'hour-rule'); line.style.top = ((h * 60 - gridStart) / span * 100) + '%'; column.appendChild(line); }
             rows = RoomWeek.lanes(row.timed, (config.viewDays < 7 ? 34 : 18) / height * span, gridStart, gridEnd);
             for (j = 0; j < rows.length; j += 1) {
-                compact = (rows[j].bottom - rows[j].top) / span * height < (config.viewDays < 7 ? 28 : 36); fullLabel = rows[j].item.event.title + ' · ' + eventRange(rows[j].item.event);
-                block = weekNode('button', 'week-event ' + rows[j].item.color + (compact ? ' compact' : '')); block.type = 'button'; block.title = fullLabel; block.setAttribute('aria-label', fullLabel); block.onclick = eventClick(rows[j].item.event); block.style.top = ((rows[j].top - gridStart) / span * 100) + '%'; block.style.height = ((rows[j].bottom - rows[j].top) / span * 100) + '%'; block.style.left = (rows[j].lane / rows[j].laneCount * 100) + '%'; block.style.width = (100 / rows[j].laneCount) + '%'; title = weekNode('span', 'week-event-title', rows[j].item.event.title); block.appendChild(title); time = weekNode('span', 'week-event-time', (rows[j].item.continuationBefore ? '‹ ' : '') + timeLabel(new Date(rows[j].item.startMs)) + (rows[j].item.continuationAfter ? ' ›' : '')); block.appendChild(time); column.appendChild(block);
+                compact = (rows[j].bottom - rows[j].top) / span * height < (config.viewDays < 7 ? 50 : 36); fullLabel = rows[j].item.event.title + ' · ' + eventRange(rows[j].item.event);
+                block = weekNode('button', 'week-event ' + rows[j].item.color + (compact ? ' compact' : (rows[j].bottom - rows[j].top) / span * height < 66 ? ' one-line' : '')); block.type = 'button'; block.title = fullLabel; block.setAttribute('aria-label', fullLabel); block.onclick = eventClick(rows[j].item.event); block.style.top = ((rows[j].top - gridStart) / span * 100) + '%'; block.style.height = ((rows[j].bottom - rows[j].top) / span * 100) + '%'; block.style.left = (rows[j].lane / rows[j].laneCount * 100) + '%'; block.style.width = (100 / rows[j].laneCount) + '%'; title = weekNode('span', 'week-event-title', rows[j].item.event.title + (compact && config.viewDays < 7 ? ' · ' + timeLabel(new Date(rows[j].item.startMs)).replace(':00', '') : '')); block.appendChild(title); time = weekNode('span', 'week-event-time', (rows[j].item.continuationBefore ? '‹ ' : '') + timeLabel(new Date(rows[j].item.startMs)) + (rows[j].item.continuationAfter ? ' ›' : '')); block.appendChild(time); column.appendChild(block);
             }
             if (row.today) { line = weekNode('div', 'now-line'); line.id = 'weekNowLine'; line.appendChild(weekNode('span', 'now-dot')); column.appendChild(line); }
         }
         month = MONTHS[model.startDate.getUTCMonth()]; lastDate = model.days[model.days.length - 1].date;
         if (el('weekLabel')) { txt('weekLabel', month + ' ' + model.startDate.getUTCDate() + (model.days.length === 1 ? '' : '–' + (lastDate.getUTCMonth() === model.startDate.getUTCMonth() ? '' : MONTHS[lastDate.getUTCMonth()] + ' ') + lastDate.getUTCDate()) + ', ' + lastDate.getUTCFullYear()); }
-        updateWeekClock(easternParts(new Date(now)));
+        updateWeekClock(easternParts(new Date(now))); fillDayWeather(); renderNext();
     }
     function snapshotStatus() { var now = Date.now(), age = Math.max(0, Math.floor((now - config.importedAt) / 86400000)); if (!config.importedAt || !config.importedUntil || now + 7 * 86400000 >= config.importedUntil) { txt('agendaStatus', 'Snapshot · refresh required'); el('agendaStatus').className = 'status warn'; } else { txt('agendaStatus', 'Snapshot · ' + (age ? age + ' days old' : 'imported today')); el('agendaStatus').className = 'status'; } }
     function refreshAgenda(force) { if (config.mode !== 'json' || !config.agendaUrl || agendaBusy || (!force && Date.now() - lastAgendaAttempt < 60000)) { return; } if (!validUrl(config.agendaUrl, false)) { txt('agendaStatus', 'Invalid HTTPS endpoint'); return; } lastAgendaAttempt = Date.now(); agendaBusy = true; var requestedUrl = config.agendaUrl, requestedToken = config.agendaToken; request(requestedUrl, requestedToken, function (error, data) { agendaBusy = false; if (config.mode !== 'json' || requestedUrl !== config.agendaUrl || requestedToken !== config.agendaToken) { refreshAgenda(true); return; } try { if (error) { throw new Error(error); } agendaEvents = validEvents(data.events); agendaFetched = Date.now(); txt('agendaStatus', (config.viewDays === 7 ? 'Week' : config.viewDays + ' day' + (config.viewDays === 1 ? '' : 's')) + ' · live'); el('agendaStatus').className = 'status'; renderAgenda(); window.clearTimeout(agendaRetryTimer); } catch (e) { txt('agendaStatus', agendaFetched ? 'Update failed · last known' : 'Calendar unavailable'); el('agendaStatus').className = 'status warn'; if (!agendaFetched) { renderAgenda(); txt('calendarNote', 'Could not connect. Check endpoint, token and CORS in Settings.'); } window.clearTimeout(agendaRetryTimer); agendaRetryTimer = window.setTimeout(function () { refreshAgenda(true); }, 60000); } }); }
